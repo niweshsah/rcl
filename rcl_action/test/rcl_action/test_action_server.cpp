@@ -1027,6 +1027,33 @@ TEST_F(TestActionServerCancelPolicy, test_action_process_cancel_request_single_g
   }
 }
 
+TEST_F(TestActionServerCancelPolicy, test_action_process_cancel_request_canceling_goal)
+{
+  const size_t goal_index = 5;
+  // Transition a goal handle to the CANCELING state, as an action server does when
+  // it accepts the first cancel request for that goal.
+  rcl_ret_t ret = rcl_action_update_goal_state(
+    &this->handles[goal_index], GOAL_EVENT_CANCEL_GOAL);
+  ASSERT_EQ(RCL_RET_OK, ret) << rcl_get_error_string().str;
+  rcl_action_goal_state_t status = GOAL_STATE_UNKNOWN;
+  ret = rcl_action_goal_handle_get_status(&this->handles[goal_index], &status);
+  ASSERT_EQ(RCL_RET_OK, ret) << rcl_get_error_string().str;
+  ASSERT_EQ(GOAL_STATE_CANCELING, status);
+
+  // Request to cancel the goal again while it is still CANCELING.
+  rcl_action_cancel_request_t cancel_request = rcl_action_get_zero_initialized_cancel_request();
+  cancel_request.goal_info.goal_id = this->goal_infos_out[goal_index].goal_id;
+  rcl_action_cancel_response_t cancel_response =
+    rcl_action_get_zero_initialized_cancel_response();
+  ret = rcl_action_process_cancel_request(
+    &this->action_server, &cancel_request, &cancel_response);
+  ASSERT_EQ(ret, RCL_RET_OK) << rcl_get_error_string().str;
+  EXPECT_EQ(cancel_response.msg.return_code, action_msgs__srv__CancelGoal_Response__ERROR_REJECTED);
+  EXPECT_EQ(cancel_response.msg.goals_canceling.data, nullptr);
+  EXPECT_EQ(cancel_response.msg.goals_canceling.size, 0u);
+  EXPECT_EQ(RCL_RET_OK, rcl_action_cancel_response_fini(&cancel_response));
+}
+
 TEST_F(TestActionServerCancelPolicy, test_action_process_cancel_request_by_time)
 {
   // Request to cancel all goals at and before a specific time
